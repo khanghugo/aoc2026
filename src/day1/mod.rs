@@ -1,26 +1,7 @@
-use std::collections::HashMap;
-use std::hash::Hash;
-
 use crate::Solution;
-use crate::utils::text_to_lines;
+use crate::utils::{frequency_vector, text_to_lines};
 
 const DATA: &str = include_str!("data.txt");
-
-fn frequency_vector<T>(v: &[T]) -> Vec<(T, usize)>
-where
-    T: Eq + Hash + Clone,
-{
-    let mut hm = HashMap::<T, usize>::new();
-
-    v.iter().for_each(|x| {
-        *hm.entry(x.clone()).or_insert(0) += 1;
-    });
-
-    let mut hm_to_vec: Vec<_> = hm.into_iter().map(|(k, v)| (k, v)).collect();
-    hm_to_vec.sort_by(|(_, c1), (_, c2)| c1.cmp(c2));
-
-    return hm_to_vec;
-}
 
 pub struct Part1;
 type Part1Type = u32;
