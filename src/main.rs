@@ -1,6 +1,7 @@
 mod day1;
 mod day2;
 mod day3;
+mod day4;
 
 mod utils;
 
@@ -11,8 +12,11 @@ fn main() {
     // println!("{}", day2::Part1::solve());
     // println!("{}", day2::Part2::solve());
 
-    println!("{}", day3::Part1::solve());
-    println!("{}", day3::Part2::solve());
+    // println!("{}", day3::Part1::solve());
+    // println!("{}", day3::Part2::solve());
+
+    println!("{}", day4::Part1::solve());
+    println!("{}", day4::Part2::solve());
 }
 
 trait Solution<T> {
