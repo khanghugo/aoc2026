@@ -147,6 +147,9 @@ fn level_count(dimension: usize) -> usize {
 // raw map is not deterministic
 type RawMap = Vec<Vec<Number>>;
 
+// layout connection into a matrix
+// this matrix does not have a deterministic orientation
+// the goal is to correlate canonical position of one ID to another
 fn build_raw_map(hm: &Lookup) -> RawMap {
     let dimension = hm.len().isqrt(); // should be a whole number
 
@@ -212,8 +215,6 @@ fn build_raw_map(hm: &Lookup) -> RawMap {
                 .cloned()
                 .expect("should just work");
 
-            // raw_map[i + 1][innard_count(level + 1, dimension) - i] = intersection;
-
             visited.insert(intersection);
             next_frontier.push(intersection);
         }
@@ -222,6 +223,7 @@ fn build_raw_map(hm: &Lookup) -> RawMap {
         let corner_first = frontier[0];
         let corner_last = frontier.last().cloned().expect("should have");
 
+        // add conditionally because last layer does not have innards
         if let Some(frontier_next_corner_first) = hm
             .get(&corner_first)
             .unwrap()
@@ -363,6 +365,10 @@ fn usize_hypot((x0, y0): (usize, usize), (x1, y1): (usize, usize)) -> f32 {
     (x0 as f32 - x1 as f32).hypot(y0 as f32 - y1 as f32)
 }
 
+// from a raw map, call out 3 first IDs
+// then from given ID, draw 3 different circles from 3 first IDs
+// to the given ID
+// with correct math, can deduce the position of the given ID
 fn point_position<T>(id: Number, hm: &Lookup, p1: T, p2: T, p3: T) -> (usize, usize)
 where
     T: Into<Point>,
