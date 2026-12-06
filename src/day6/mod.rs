@@ -101,10 +101,6 @@ impl Solution<Part1Type> for Part1 {
     }
 }
 
-fn distance_between_two_points(hm: &Lookup, p1: Number, p2: Number) -> f32 {
-    todo!()
-}
-
 fn innard_count(level: usize, dimension: usize) -> usize {
     if level == 0 || level >= dimension * 2 - 2 {
         return 0;
@@ -114,18 +110,6 @@ fn innard_count(level: usize, dimension: usize) -> usize {
         level - 1
     } else {
         dimension * 2 - 2 - level - 1
-    }
-}
-
-fn corner_idx(level: usize, dimension: usize) -> usize {
-    if level == 0 || level >= dimension * 2 - 2 {
-        return 0;
-    }
-
-    if level <= dimension - 1 {
-        level
-    } else {
-        dimension * 2 - 2 - level
     }
 }
 
