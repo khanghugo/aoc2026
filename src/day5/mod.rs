@@ -105,48 +105,12 @@ fn parse_button(i: &str) -> IResult<'_, Button> {
     .parse(i)
 }
 
-fn press_three_buttons(button_list: &[Button]) -> Number {
-    let mut result = HashSet::<Number>::new();
-
-    // ~~
-    // an optimization strategy
-    // the first button is always a number button
-    // for b1 in button_list.iter().filter(|x| matches!(x, Button::Num(_))) {
-    // ~~
-    // well, screw that, because it starts with 0, and if they press Swap 0 to 7
-    // they get number 7
-    for b1 in button_list {
-        // subsequent buttons can be anything
-        // O(n^2) for best case
-        // O(n^3) if every button is a number
-        let combo_b1 = (0 as Number).press(*b1);
-
-        // don't forget to add combo 1
-        result.insert(combo_b1);
-
-        for b2 in button_list {
-            let combo_b2 = combo_b1.press(*b2);
-
-            // try combo of just 2 too
-            result.insert(combo_b2);
-
-            for b3 in button_list {
-                let combo_b3 = combo_b2.press(*b3);
-
-                result.insert(combo_b3);
-            }
-        }
-    }
-
-    result.iter().sum::<Number>()
-}
-
 pub struct Part1;
 type Part1Type = Number;
 
 impl Solution<Part1Type> for Part1 {
     fn solve() -> Part1Type {
-        let res = press_three_buttons(&DATA_BUTTONS);
+        let res = press_n_buttons(&DATA_BUTTONS, 3);
 
         res as Part1Type
     }
@@ -157,13 +121,45 @@ type Part2Type = Number;
 
 impl Solution<Part2Type> for Part2 {
     fn solve() -> Part2Type {
-        let res = press_recursively(&DATA_BUTTONS);
+        let res = press_inifinitely(&DATA_BUTTONS);
 
         res as Part2Type
     }
 }
 
-fn _press_recursively(
+fn _press_n_button(
+    button_list: &[Button],
+    current_combo: Number,
+    result: &mut HashSet<Number>, // exclusive
+    left: usize,
+) {
+    if left == 0 {
+        return;
+    }
+
+    for button in button_list {
+        let current_combo = current_combo.press(*button);
+
+        // no need for early exit
+        // if result.contains(&current_combo) {
+        //     continue;
+        // }
+
+        result.insert(current_combo);
+
+        _press_n_button(button_list, current_combo, result, left - 1);
+    }
+}
+
+fn press_n_buttons(button_list: &[Button], level: usize) -> Number {
+    let mut result = HashSet::<Number>::new();
+
+    _press_n_button(button_list, 0, &mut result, level);
+
+    return result.iter().sum();
+}
+
+fn _press_infinitely(
     button_list: &[Button],
     current_combo: Number,
     result: &mut HashSet<Number>, // exclusive
@@ -182,14 +178,14 @@ fn _press_recursively(
 
         result.insert(current_combo);
 
-        _press_recursively(button_list, current_combo, result);
+        _press_infinitely(button_list, current_combo, result);
     }
 }
 
-fn press_recursively(button_list: &[Button]) -> Number {
+fn press_inifinitely(button_list: &[Button]) -> Number {
     let mut result = HashSet::<Number>::new();
 
-    _press_recursively(button_list, 0, &mut result);
+    _press_infinitely(button_list, 0, &mut result);
 
     return result.iter().sum();
 }
@@ -228,26 +224,20 @@ mod test {
 
 #[cfg(test)]
 mod test_p1 {
-    use crate::day5::{Button, press_three_buttons};
+    use crate::day5::{line_to_buttons, press_n_buttons};
 
     #[test]
     fn test1() {
-        let buttons = &[
-            Button::Num(9),
-            Button::Mul(9),
-            Button::Div(2),
-            Button::Swap { from: 1, to: 9 },
-            Button::Oct,
-            Button::Bksp,
-        ];
+        let i = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+        let (_, buttons) = line_to_buttons(i).unwrap();
 
-        assert_eq!(press_three_buttons(buttons), 4268);
+        assert_eq!(press_n_buttons(&buttons, 3), 4268);
     }
 }
 
 #[cfg(test)]
 mod test_p2 {
-    use crate::day5::{Button, press_recursively};
+    use crate::day5::{Button, press_inifinitely};
 
     #[test]
     fn test1() {
@@ -260,6 +250,6 @@ mod test_p2 {
             Button::Bksp,
         ];
 
-        assert_eq!(press_recursively(buttons), 35332647);
+        assert_eq!(press_inifinitely(buttons), 35332647);
     }
 }
