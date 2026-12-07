@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use nom::{
     IResult as _IResult, Parser,
@@ -15,7 +15,7 @@ use crate::Solution;
 type Number = i32;
 type Location = String;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Sequence {
     Position {
         x: Number,
@@ -30,8 +30,14 @@ enum Sequence {
         from: Location,
         to: Location,
     },
+    AntiBetween {
+        close: Location,
+        far: Location,
+    },
 }
-type Lookup = HashMap<Location, Sequence>;
+
+// a location might have multiple sequences
+type Lookup = HashMap<Location, Vec<Sequence>>;
 type IResult<'a, T> = _IResult<&'a str, T>;
 
 fn parse_sequence(i: &str) -> IResult<'_, Sequence> {
@@ -80,34 +86,99 @@ fn parse_input(i: &str) -> IResult<'_, Lookup> {
     let (i, v) =
         all_consuming(many0(delimited(multispace0, parse_line, multispace0))).parse(i.trim())?;
 
-    res.extend(v);
+    for (location, sequence) in v {
+        res.entry(location).or_insert(vec![]).push(sequence);
+    }
 
     Ok((i, res))
 }
 
 type Position = (Number, Number);
 
-fn get_location_position(hm: &Lookup, location: &Location) -> Position {
-    println!("{}", location);
-    match hm
+fn get_location_position(hm: &Lookup, location: &Location) -> Option<Position> {
+    let mut visited = HashSet::new();
+
+    _get_location_position(hm, location, &mut visited)
+}
+
+fn _get_location_position<'a>(
+    hm: &'a Lookup,
+    location: &'a Location,
+    visited: &mut HashSet<&'a Location>,
+) -> Option<Position> {
+    println!("location {}", location);
+
+    if !visited.insert(location) {
+        return None;
+    }
+
+    let sequences = hm
         .get(location)
-        .expect("location should exist inside lookup")
-    {
-        // easy branch, just return
-        Sequence::Position { x, y } => (*x, *y),
-        // not so easy branches, will do recursion
-        Sequence::Offset { x, y, from } => {
-            let (location_x, location_y) = get_location_position(hm, from);
+        .expect("location should exist inside lookup");
 
-            (location_x + x, location_y + y)
-        }
-        Sequence::Between { from, to } => {
-            let (x0, y0) = get_location_position(hm, from);
-            let (x1, y1) = get_location_position(hm, to);
+    let mut res = None;
 
-            ((x0 + x1) / 2, (y0 + y1) / 2)
+    for sequence in sequences {
+        let result = match sequence {
+            // easy branch, just return
+            Sequence::Position { x, y } => {
+                let pos = (*x, *y);
+                // println!("{} is {:?}", location, pos);
+
+                Some(pos)
+            }
+            // not so easy branches, will do recursion
+            Sequence::Offset { x, y, from } => {
+                let Some((location_x, location_y)) = _get_location_position(hm, from, visited)
+                else {
+                    continue;
+                };
+
+                let pos = (location_x + x, location_y + y);
+                // println!("{} is {:?}", location, pos);
+
+                Some(pos)
+            }
+            Sequence::Between { from, to } => {
+                let Some((x0, y0)) = _get_location_position(hm, from, visited) else {
+                    continue;
+                };
+                let Some((x1, y1)) = _get_location_position(hm, to, visited) else {
+                    continue;
+                };
+
+                let pos = ((x0 + x1) / 2, (y0 + y1) / 2);
+                // println!("{} is {:?}", location, pos);
+
+                Some(pos)
+            }
+            Sequence::AntiBetween { close, far } => {
+                let Some((x0, y0)) = _get_location_position(hm, close, visited) else {
+                    continue;
+                };
+                let Some((x1, y1)) = _get_location_position(hm, far, visited) else {
+                    continue;
+                };
+
+                let pos = (x0 * 2 - x1, y0 * 2 - y1);
+                // println!("{} is {:?}", location, pos);
+
+                Some(pos)
+            }
+        };
+
+        // good
+        if let Some(result) = result {
+            res = Some(result);
+            break;
         }
     }
+
+    // visited everything, can't do no more
+    // backtrack
+    visited.remove(location);
+
+    return res;
 }
 
 const DATA: &str = include_str!("data.txt");
@@ -124,35 +195,62 @@ impl Solution<Part1Type> for Part1 {
 
         let shovel_owned = SHOVEL.to_owned();
 
-        get_location_position(&hm, &shovel_owned)
+        get_location_position(&hm, &shovel_owned).expect("should have result")
     }
 }
 
 fn build_symmetry(mut hm: Lookup) -> Lookup {
     let mut new_entries: Vec<(Location, Sequence)> = vec![];
 
-    hm.iter().for_each(|(location, sequence)| match sequence {
-        // position, no symmetry
-        Sequence::Position { .. } => (),
-        Sequence::Offset { x, y, from } => {
-            // only add new key
-            if hm.contains_key(from) {
-                return;
-            }
+    hm.iter().for_each(|(location, sequences)| {
+        for sequence in sequences {
+            match sequence {
+                // position, no symmetry
+                Sequence::Position { .. } => (),
+                Sequence::Offset { x, y, from } => {
+                    let new_sequence = Sequence::Offset {
+                        x: -*x,
+                        y: -*y,
+                        from: location.to_owned(),
+                    };
+                    let new_entry = (from.to_owned(), new_sequence);
 
-            let new_sequence = Sequence::Offset {
-                x: -*x,
-                y: -*y,
-                from: location.to_owned(),
-            };
-            let new_entry = (from.to_owned(), new_sequence);
-            new_entries.push(new_entry);
+                    new_entries.push(new_entry);
+                }
+
+                Sequence::Between { from, to } => {
+                    // new made up concept, anti between
+                    // if X is between A and B and X and A is known
+                    // then we can find B
+                    // B is antibetween
+                    let new_entry1 = (
+                        from.into(),
+                        Sequence::AntiBetween {
+                            close: location.into(),
+                            far: to.into(),
+                        },
+                    );
+
+                    let new_entry2 = (
+                        to.into(),
+                        Sequence::AntiBetween {
+                            close: location.into(),
+                            far: from.into(),
+                        },
+                    );
+
+                    new_entries.push(new_entry1);
+                    new_entries.push(new_entry2);
+                }
+                // Antibetween is made here so no need to build symmetry
+                Sequence::AntiBetween { .. } => (),
+            }
         }
-        // maybe symmetry
-        Sequence::Between { from, to } => (),
     });
 
-    hm.extend(new_entries);
+    for (location, sequence) in new_entries {
+        hm.entry(location).or_insert(vec![]).push(sequence);
+    }
 
     hm
 }
@@ -176,46 +274,55 @@ mod test {
         let hm = parse_input(i).unwrap().1;
 
         let gt = Lookup::from([
-            ("A".to_owned(), Sequence::Position { x: 10606, y: 13707 }),
+            (
+                "A".to_owned(),
+                vec![Sequence::Position { x: 10606, y: 13707 }],
+            ),
             (
                 "B".to_owned(),
-                Sequence::Offset {
+                vec![Sequence::Offset {
                     x: 17,
                     y: -161,
                     from: "A".into(),
-                },
+                }],
             ),
             (
                 "C".into(),
-                Sequence::Offset {
+                vec![Sequence::Offset {
                     x: -91,
                     y: 60,
                     from: "D".into(),
-                },
+                }],
             ),
-            ("E".to_owned(), Sequence::Position { x: 10379, y: 13888 }),
+            (
+                "E".to_owned(),
+                vec![Sequence::Position { x: 10379, y: 13888 }],
+            ),
             (
                 "G".into(),
-                Sequence::Offset {
+                vec![Sequence::Offset {
                     x: 0,
                     y: 0,
                     from: "H".into(),
-                },
+                }],
             ),
             (
                 "SHOVEL".to_owned(),
-                Sequence::Between {
+                vec![Sequence::Between {
                     from: "F".into(),
                     to: "C".into(),
-                },
+                }],
             ),
-            ("F".to_owned(), Sequence::Position { x: 9960, y: 13817 }),
+            (
+                "F".to_owned(),
+                vec![Sequence::Position { x: 9960, y: 13817 }],
+            ),
             (
                 "D".to_owned(),
-                Sequence::Between {
+                vec![Sequence::Between {
                     from: "E".into(),
                     to: "B".into(),
-                },
+                }],
             ),
         ]);
 
@@ -242,7 +349,10 @@ mod test_p1 {
         let hm = parse_input(i).unwrap().1;
         let shovel_owned = SHOVEL.to_owned();
 
-        assert_eq!(get_location_position(&hm, &shovel_owned), (10185, 13797));
+        assert_eq!(
+            get_location_position(&hm, &shovel_owned).unwrap(),
+            (10185, 13797)
+        );
     }
 }
 
@@ -256,10 +366,33 @@ mod test_p2 {
         let hm = parse_input(DATA).unwrap().1;
         let hm = build_symmetry(hm);
 
+        assert!(hm.contains_key("WBJ".into()));
+        println!("WBJ Sequence {:?}", hm.get("WBJ".into()));
+        println!("D Sequence {:?}", hm.get("D".into()));
+        println!("JH Sequence {:?}", hm.get("JH".into()));
+        println!("FMRK Sequence {:?}", hm.get("FMRK".into()));
+        println!("GKF Sequence {:?}", hm.get("GKF".into()));
+
         let location = String::from("X");
         let pos = get_location_position(&hm, &location);
-        println!("{:?}", pos);
+        println!("Final position{:?}", pos);
 
         // assert_eq!(get_location_position(&hm, &shovel_owned), (10185, 13797));
+    }
+
+    #[test]
+    fn test1() {
+        let i = "\
+            A is at 0,0
+            A is between SHOVEL and X
+            SHOVEL is 10,10 from X
+            ";
+        let hm = parse_input(i).unwrap().1;
+        let hm = build_symmetry(hm);
+
+        assert_eq!(
+            get_location_position(&hm, &"X".to_owned()).unwrap(),
+            (-5, -5)
+        );
     }
 }
